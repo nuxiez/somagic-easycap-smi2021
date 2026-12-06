@@ -48,8 +48,8 @@ static int vidioc_querycap(struct file *file, void *priv,
 {
 	struct smi2021 *smi2021 = video_drvdata(file);
 
-	strlcpy(cap->driver, "smi2021", sizeof(cap->driver));
-	strlcpy(cap->card, "smi2021", sizeof(cap->card));
+	strscpy(cap->driver, "smi2021", sizeof(cap->driver));
+	strscpy(cap->card, "smi2021", sizeof(cap->card));
 	usb_make_path(smi2021->udev, cap->bus_info, sizeof(cap->bus_info));
 	cap->device_caps = V4L2_CAP_VIDEO_CAPTURE |
 			   V4L2_CAP_STREAMING |
@@ -66,7 +66,7 @@ static int vidioc_enum_input(struct file *file, void *priv,
 	if (i->index >= smi2021->vid_input_count)
 		return -EINVAL;
 
-	strlcpy(i->name, smi2021->vid_inputs[i->index].name, sizeof(i->name));
+	strscpy(i->name, smi2021->vid_inputs[i->index].name, sizeof(i->name));
 	i->type = V4L2_INPUT_TYPE_CAMERA;
 	i->std = smi2021->vdev.tvnorms;
 	return 0;
@@ -78,7 +78,7 @@ static int vidioc_enum_fmt_vid_cap(struct file *file, void *priv,
 	if (f->index != 0)
 		return -EINVAL;
 
-	strlcpy(f->description, "16 bpp YUY2, 4:2:2, packed",
+	strscpy(f->description, "16 bpp YUY2, 4:2:2, packed",
 					sizeof(f->description));
 	f->pixelformat = V4L2_PIX_FMT_UYVY;
 	return 0;
@@ -169,6 +169,7 @@ static const struct v4l2_ioctl_ops smi2021_ioctl_ops = {
 
 	/* vb2 handle these */
 	.vidioc_reqbufs			= vb2_ioctl_reqbufs,
+	.vidioc_create_bufs		= vb2_ioctl_create_bufs,
 /*	.vidioc_prepare_buf		= vb2_ioctl_prepare_buf, */
 	.vidioc_querybuf		= vb2_ioctl_querybuf,
 	.vidioc_qbuf			= vb2_ioctl_qbuf,
@@ -277,14 +278,15 @@ static struct vb2_ops smi2021_video_qops = {
 	.buf_queue		= buffer_queue,
 	.start_streaming	= start_streaming,
 	.stop_streaming		= stop_streaming,
-	.wait_prepare		= vb2_ops_wait_prepare,
-	.wait_finish		= vb2_ops_wait_finish,
 };
 
 /* Could possibly use V4L2_STD_ALL */
 static struct video_device v4l_template = {
 	.name			= "smi2021",
 	.tvnorms		= V4L2_STD_525_60 | V4L2_STD_625_50,
+        .device_caps = V4L2_CAP_VIDEO_CAPTURE |
+               V4L2_CAP_STREAMING |
+               V4L2_CAP_READWRITE,
 	.fops			= &smi2021_fops,
 	.ioctl_ops		= &smi2021_ioctl_ops,
 	.release		= video_device_release_empty,
@@ -341,7 +343,8 @@ int smi2021_vb2_setup(struct smi2021 *smi2021)
 
 	q = &smi2021->vb_vidq;
 	q->type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-	q->io_modes = VB2_READ | VB2_MMAP | VB2_USERPTR;
+        q->lock = &smi2021->vb_queue_lock;
+        q->io_modes = VB2_READ | VB2_MMAP | VB2_USERPTR;
 	q->drv_priv = smi2021;
 	q->buf_struct_size = sizeof(struct smi2021_buf);
 	q->ops = &smi2021_video_qops;
@@ -370,13 +373,12 @@ int smi2021_video_register(struct smi2021 *smi2021)
 	 * It will be used to protect *only* v4l2 ioctls.
 	 */
 	smi2021->vdev.lock = &smi2021->v4l2_lock;
-	smi2021->vdev.queue->lock = &smi2021->vb_queue_lock;
 
 	/* This will be used to set video_device parent */
 	smi2021->vdev.v4l2_dev = &smi2021->v4l2_dev;
 
 	video_set_drvdata(&smi2021->vdev, smi2021);
-	rc = video_register_device(&smi2021->vdev, VFL_TYPE_GRABBER, -1);
+	rc = video_register_device(&smi2021->vdev, VFL_TYPE_VIDEO, -1);
 	if (rc < 0) {
 		dev_err(smi2021->dev, "video_register_device failed (%d)\n",
 									rc);

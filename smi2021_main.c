@@ -523,10 +523,9 @@ static void copy_video_block(struct smi2021 *smi2021, u8 *p, int size)
 	int pos_in_line = 0;
 	unsigned int offset = 0;
 	u8 *dst;
-	int byte_copied = 0;
 	int can_buf_done = 0;
 
-	mm_segment_t old_fs;
+
 
 	int start_corr, len_copy;
 	start_corr = 0;
@@ -564,29 +563,9 @@ static void copy_video_block(struct smi2021 *smi2021, u8 *p, int size)
 			can_buf_done = 1;
 		}
 
-		// Issue 12.
-		// Bug in use copy_to_user: sometime size, returned by user_addr_max() is smaller, then already exist pointer to buf from and to - because we
-		// in USER_DS segment.
-		// As result copy_to_user -> access_ok -> user_addr_max == return false and we unable copy data to user space.
-		// In future we can use simple:
-		//  memcpy(dst, p, len_copy);
-		// Because user_addr_max typically eq (~0UL)
-		//
-		// If anybody know more proper way - welcom.
+		memcpy(dst, p, len_copy);
 
-		if (segment_eq(get_fs(), USER_DS)) {
-			//printk_ratelimited(KERN_INFO "smi2021: WARNING !!! Issue 12. We on USER_DS segment. line=%d, buf->pos=%d, len_copy=%d", line, buf->pos, len_copy);
-			old_fs = get_fs();
-			set_fs(KERNEL_DS);
-			byte_copied = copy_to_user((unsigned long *)dst, (unsigned long *)p, (unsigned long )len_copy);
-			set_fs(old_fs);
-		} else {
-			byte_copied = copy_to_user((unsigned long *)dst, (unsigned long *)p, (unsigned long )len_copy);
-		}
-		if (byte_copied) {
-			dev_warn(smi2021->dev, " Failed copy_to_user: USER_DS=%d len_copy=%d, not_copied=%d, line=%d, odd=%d, buf->pos=%d, offset=%d, buf->length=%d FROM=%lu, TO=%lu", segment_eq(get_fs(), USER_DS), len_copy, byte_copied, line, buf->odd, buf->pos, offset, buf->length,  (long unsigned int )p, (long unsigned int )dst);
-		}
-		buf->pos = buf->pos + len_copy;
+                buf->pos = buf->pos + len_copy;
 	}
 
 	if (can_buf_done && buf->odd) {
@@ -667,16 +646,31 @@ static void parse_video(struct smi2021 *smi2021, u8 *p, int size)
 			}
 			break;
 		case TRC:
-			smi2021->sync_state = HSYNC;
-			if ( i > (start_copy + 3) ) {
-				copy_size = i - 3 - start_copy;
-				copy_video_block(smi2021, &(p[start_copy]), copy_size);
-				smi2021->blk_line_read = 0;
-			}
-			start_copy = i + 1;
-			parse_trc(smi2021, p[i]);
-			smi2021->blk_line_read = smi2021->blk_line_read + 1;
-		}
+        smi2021->sync_state = HSYNC;
+
+        dev_info_ratelimited(smi2021->dev,
+                "TRC=%02x SAV=%d ACTIVE=%d FIELD1=%d FIELD2=%d\n",
+                p[i],
+                is_sav(p[i]),
+                is_active_video(p[i]),
+                is_field1(p[i]),
+                is_field2(p[i]));
+
+        if (is_field2(p[i])) {
+                dev_info_ratelimited(smi2021->dev,
+                        "FIELD2 FOUND: TRC=%02x\n", p[i]);
+        }
+
+        if (i > (start_copy + 3)) {
+                copy_size = i - 3 - start_copy;
+                copy_video_block(smi2021, &(p[start_copy]), copy_size);
+                smi2021->blk_line_read = 0;
+        }
+
+        start_copy = i + 1;
+        parse_trc(smi2021, p[i]);
+        smi2021->blk_line_read = smi2021->blk_line_read + 1;
+}
 	}
 	if ( start_copy < size ) {
 		if ( smi2021->sync_state == SYNCZ1 )
@@ -1119,8 +1113,8 @@ static int smi2021_usb_probe(struct usb_interface *intf,
 	if (intf->altsetting[2].desc.bNumEndpoints != 1)
 		return -ENODEV;
 
-	size = usb_endpoint_maxp(&intf->altsetting[2].endpoint[0].desc);
-	size = (size & 0x07ff) * (((size & 0x1800) >> 11) + 1);
+	size = usb_endpoint_maxp(&intf->altsetting[2].endpoint[0].desc) *
+       usb_endpoint_maxp_mult(&intf->altsetting[2].endpoint[0].desc);
 
 	switch (udev->descriptor.idProduct) {
 	case 0x3e:
@@ -1219,7 +1213,7 @@ static int smi2021_usb_probe(struct usb_interface *intf,
 	smi2021->i2c_adap = adap_template;
 
 	smi2021->i2c_adap.algo_data = smi2021;
-	strlcpy(smi2021->i2c_adap.name, "smi2021",
+	strscpy(smi2021->i2c_adap.name, "smi2021",
 				sizeof(smi2021->i2c_adap.name));
 
 	i2c_set_adapdata(&smi2021->i2c_adap, &smi2021->v4l2_dev);
@@ -1250,7 +1244,7 @@ static int smi2021_usb_probe(struct usb_interface *intf,
 		case SAA7113:
 			smi2021->saa7113_info.addr = 0x4a;
 			smi2021->saa7113_info.platform_data = &smi2021->saa7113_platform_data;
-			strlcpy(smi2021->saa7113_info.type, "saa7113",
+			strscpy(smi2021->saa7113_info.type, "saa7113",
 							sizeof(smi2021->saa7113_info.type));
 
 			smi2021->gm7113c_subdev = v4l2_i2c_new_subdev_board(&smi2021->v4l2_dev,
@@ -1261,7 +1255,7 @@ static int smi2021_usb_probe(struct usb_interface *intf,
 		default:
 			smi2021->gm7113c_info.addr = 0x4a;
 			smi2021->gm7113c_info.platform_data = &smi2021->gm7113c_platform_data;
-			strlcpy(smi2021->gm7113c_info.type, "gm7113c",
+			strscpy(smi2021->gm7113c_info.type, "gm7113c",
 							sizeof(smi2021->gm7113c_info.type));
 
 			smi2021->gm7113c_subdev = v4l2_i2c_new_subdev_board(&smi2021->v4l2_dev,

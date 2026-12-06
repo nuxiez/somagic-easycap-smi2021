@@ -40,7 +40,7 @@ You can build that module one of the two options: as `internal` or as `external`
   1.  Place folder `smi2021` from **Get source** step in you kernel source tree into folder `drivers/media/usb/`
   2.  In **menuconfig** (or other configuration utilits as xmenuconfig, etc...) Chose ```Device Drivers -> Multimedia support -> Media USB Adapters -> Somagic SMI2021 USB video/audio capture support``` as module or build-in
   3.  Build you kernel with modules and instal it. If you chose `Somagic SMI2021 USB video/audio capture support` as module - install modules too.
-    
+
     > On build it as module - that module installs in ```/lib/modules/`uname -r`/kernel/drivers/media/usb/smi2021/smi2021.ko```
 
 2. Build as **external** (out-of-tree) module.
@@ -49,16 +49,16 @@ You can build that module one of the two options: as `internal` or as `external`
     - `SND_PCM`
     - `VIDEO_SAA711X` = `Device Drivers -> Multimedia support -> Encoders, decoders, sensors and other helper chips -> Philips SAA7111/3/4/5 video decoders`
     - `VIDEOBUF2_VMALLOC` = I simple chose in menuconfig: `Device Drivers -> Multimedia support -> Media USB Adapters -> USB Video Class` - it have needed dependency for `VIDEOBUF2_VMALLOC`
-    
+
     > Im most case, in blank `Encoders, decoders, sensors and other helper chips` and `Media USB Adapters` - when you not select `Cameras/video grabbers support`.
-    > Also sufficient **UN**select `Autoselect ancillary drivers (tuners, sensors, i2c, frontends)` for view `Encoders, decoders, sensors and other helper chips` in list. 
+    > Also sufficient **UN**select `Autoselect ancillary drivers (tuners, sensors, i2c, frontends)` for view `Encoders, decoders, sensors and other helper chips` in list.
   2. As is "https://www.kernel.org/doc/Documentation/kbuild/modules.txt".
-    
+
     > NOTE: "modules_prepare" will not build Module.symvers even if CONFIG_MODVERSIONS is set; therefore, a full kernel build needs to be executed to make module versioning work.
   To build against the running kernel use: ```make -C /lib/modules/`uname -r`/build M=$PWD```
   3. Build module with run `make` in source directory. You can use targets: `modules` as default `modules_install clean help` and `clean_all`. You can use env `CROSS_COMPILE, ARCH, KDIR` and `-j` too.
   4. Install builded module with `make modules_install`.
-    
+
     > NOTE: It installs in ```/lib/modules/`uname -r`/extra/smi2021.ko```
 
 #### Install firmware
@@ -94,3 +94,31 @@ mastervolkov - mastervolkov@gmail.com
 https://github.com/Manouchehri/smi2021
 
 https://github.com/jonjonarnearne/smi2021
+
+
+## Modern Kernel Compatibility Fork
+
+This fork contains compatibility fixes and improvements for the Somagic SMI-2021CBE EasyCAP USB video capture driver.
+
+### Changes
+
+- Updated legacy kernel APIs for modern Linux kernels (`strlcpy` → `strscpy`).
+- Fixed USB isochronous endpoint packet-size calculation using `usb_endpoint_maxp_mult()`.
+- Updated V4L2 buffer queue initialization and locking.
+- Added missing V4L2 `VIDIOC_CREATE_BUFS` support.
+- Updated video device registration and capability declarations.
+- Replaced obsolete user-space copy handling with kernel-buffer `memcpy()`.
+
+### Tested Hardware and Environment
+
+- Device: Somagic SMI-2021CBE EasyCAP
+- Video decoder: GM7113C
+- Distribution: Arch Linux
+- Tested kernel: Linux 7.3.6-arch1-2
+- Capture format: UYVY 4:2:2, 720×480
+
+### Notes
+
+Successful live video capture was verified with the tested device. Other EasyCAP clones and hardware revisions have not yet been tested.
+
+This repository preserves the original driver credits and copyright notices. Please refer to the original source headers for licensing information.

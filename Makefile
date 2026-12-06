@@ -6,7 +6,7 @@ smi2021-y := smi2021_main.o		\
 	     smi2021_audio.o		\
 
 
-obj-$(CONFIG_VIDEO_SMI2021) += smi2021.o
+obj-m += smi2021.o
 
 ifeq ($(GIT_VERSION),)
 GIT_VERSION := $(shell cd $(src) && git show -s --format=%h)
